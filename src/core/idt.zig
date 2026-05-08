@@ -1,6 +1,7 @@
 const CS = @import("../arch/x86/registers.zig").CS;
 const std = @import("std");
 const instructions = @import("../arch/x86/instructions.zig");
+const TSS = @import("./tss.zig");
 
 pub const InterruptStackFrame = packed struct {
     rip: u64,
@@ -9,12 +10,12 @@ pub const InterruptStackFrame = packed struct {
     rsp: u64,
     ss: u64,
 
-    pub fn log(self: *InterruptStackFrame) void {
-        std.log.info("Address: 0x{X}", .{self.rip});
-        std.log.info("CS: 0x{X}", .{self.cs});
-        std.log.info("RFLAGS: 0x{X}", .{self.rflags});
-        std.log.info("RSP: 0x{X}", .{self.rsp});
-        std.log.info("SS: 0x{X}", .{self.ss});
+    pub fn format(self: @This(), writer: anytype) !void {
+        try writer.print("-- Address: 0x{X}\n", .{self.rip});
+        try writer.print("-- CS: 0x{X}\n", .{self.cs});
+        try writer.print("-- RFLAGS: 0x{X}\n", .{self.rflags});
+        try writer.print("-- RSP: 0x{X}\n", .{self.rsp});
+        try writer.print("-- SS: 0x{X}\n", .{self.ss});
     }
 };
 
@@ -96,13 +97,39 @@ pub const InterruptDescriptorTable = extern struct {
 
 var global_idt = InterruptDescriptorTable{};
 
+const DOUBLE_FAULT_STACK_SIZE: usize = 4096 * 5;
+const DOUBLE_FAULT_STACK: [DOUBLE_FAULT_STACK_SIZE]u8 = [_]u8{0} ** DOUBLE_FAULT_STACK_SIZE;
+
+var global_tss = TSS.TaskStateSegment{ .interrupt_stack_table = init: {
+    var values = [_]i32{0} ** 7;
+
+    values[0] = double_fault_init: {
+        const stack_start = &DOUBLE_FAULT_STACK;
+        const stack_end = stack_start + DOUBLE_FAULT_STACK_SIZE;
+
+        break :double_fault_init stack_end;
+    };
+
+    break :init values;
+} };
+
 pub fn init() void {
     global_idt.breakpoint = .new(breakpointHandler);
+    global_idt.double_fault = .new(doubleFaultHandler);
     instructions.loadIdt(&global_idt);
     instructions.enableInterrupts();
 }
 
 fn breakpointHandler(frame: *InterruptStackFrame) callconv(.{ .x86_64_interrupt = .{} }) void {
     std.log.info("***** Breakpoint *****", .{});
-    frame.log();
+    std.log.info("{f}", .{frame});
+}
+
+fn doubleFaultHandler(frame: *InterruptStackFrame, error_code: usize) callconv(.{ .x86_64_interrupt = .{} }) void {
+    std.log.info("***** Double fault ({}) *****", .{error_code});
+    std.log.info("{f}", .{frame});
+
+    while (true) {
+        asm volatile ("hlt");
+    }
 }

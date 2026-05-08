@@ -4,6 +4,7 @@ pub fn build(builder: *std.Build) void {
     const target = builder.resolveTargetQuery(.{
         .cpu_arch = .x86_64,
         .os_tag = .uefi,
+        .cpu_features_sub = std.Target.x86.featureSet(&.{ .mmx, .sse, .sse2, .sse3, .ssse3, .sse4_1, .sse4_2, .avx, .avx2, .avx512f }),
     });
     const optimize = builder.standardOptimizeOption(.{});
 

@@ -14,8 +14,6 @@ pub fn main() void {
     const boot_services = uefi.system_table.boot_services.?;
 
     const gop = (boot_services.locateProtocol(uefi.protocol.GraphicsOutput, null) catch return) orelse return;
-    const frame: [*]u32 = @ptrFromInt(gop.mode.frame_buffer_base);
-    const gop_info = gop.mode.info;
 
     var memory: uefi.tables.MemoryMapSlice = undefined;
 
@@ -39,6 +37,32 @@ pub fn main() void {
 
     Serial.init();
     std.log.info("Boot services exited", .{});
+
+    printInfo(&memory, gop);
+
+    IDT.init();
+
+    asm volatile ("int3");
+
+    // const a: *i32 = @ptrFromInt(0xfffffffffffffff0);
+    // a.* = 0x41;
+
+    a();
+
+    std.log.info("Did not crash", .{});
+
+    while (true) {
+        asm volatile ("hlt");
+    }
+}
+
+fn a() void {
+    a();
+}
+
+fn printInfo(memory: *uefi.tables.MemoryMapSlice, gop: *uefi.protocol.GraphicsOutput) void {
+    const gop_info = gop.mode.info;
+    const frame: [*]u32 = @ptrFromInt(gop.mode.frame_buffer_base);
 
     std.log.info("----- Memory map -----", .{});
     std.log.info("{s:<25} | {s:<16} | {s:<12}", .{ "Type", "Physical Start", "Pages" });
@@ -105,12 +129,4 @@ pub fn main() void {
     }
 
     std.log.info("---------------", .{});
-
-    IDT.init();
-
-    asm volatile ("int3");
-
-    while (true) {
-        asm volatile ("hlt");
-    }
 }
